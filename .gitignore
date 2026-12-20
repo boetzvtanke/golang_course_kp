@@ -1,0 +1,6 @@
+/data/
+/cover.out
+/local-llm-chat
+/local-llm-chat.exe
+.env
+*.gguf

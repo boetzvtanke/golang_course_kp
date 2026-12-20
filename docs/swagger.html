@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>API локального чата</title>
+  <link rel="icon" href="./assets/favicon-32x32.png">
+  <link rel="stylesheet" href="./assets/swagger-ui.css">
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <script src="./assets/swagger-ui-bundle.js"></script>
+  <script>
+    SwaggerUIBundle({
+      dom_id: '#swagger-ui',
+      url: './openapi.json',
+      validatorUrl: null,
+    });
+  </script>
+</body>
+</html>

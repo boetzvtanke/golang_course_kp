@@ -1,0 +1,211 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "API локального чата",
+    "version": "1.0.0",
+    "description": "Создавайте диалоги, отправляйте сообщения локальной модели и читайте историю."
+  },
+  "servers": [{ "url": "/" }],
+  "paths": {
+    "/healthz": {
+      "get": {
+        "tags": ["Сервис"],
+        "summary": "Проверить, отвечает ли Go-сервис",
+        "responses": {
+          "200": {
+            "description": "Go-сервис отвечает",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["status"],
+                  "properties": {
+                    "status": { "type": "string", "enum": ["ok"] }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/chats": {
+      "post": {
+        "tags": ["Диалоги"],
+        "summary": "Создать диалог",
+        "responses": {
+          "201": {
+            "description": "Создан пустой диалог",
+            "headers": {
+              "Location": {
+                "description": "Путь к новому диалогу",
+                "schema": { "type": "string", "example": "/api/v1/chats/1" }
+              }
+            },
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Chat" } }
+            }
+          },
+          "500": { "$ref": "#/components/responses/DatabaseError" }
+        }
+      },
+      "get": {
+        "tags": ["Диалоги"],
+        "summary": "Получить последние 50 диалогов",
+        "responses": {
+          "200": {
+            "description": "Диалоги от новых к старым",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/Chat" }
+                }
+              }
+            }
+          },
+          "500": { "$ref": "#/components/responses/DatabaseError" }
+        }
+      }
+    },
+    "/api/v1/chats/{id}": {
+      "parameters": [{ "$ref": "#/components/parameters/ChatID" }],
+      "get": {
+        "tags": ["Диалоги"],
+        "summary": "Получить историю диалога",
+        "responses": {
+          "200": {
+            "description": "Диалог и сохранённые пары от старых к новым",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ChatHistory" } }
+            }
+          },
+          "400": { "$ref": "#/components/responses/InvalidRequest" },
+          "404": { "$ref": "#/components/responses/ChatNotFound" },
+          "500": { "$ref": "#/components/responses/DatabaseError" }
+        }
+      }
+    },
+    "/api/v1/chats/{id}/messages": {
+      "parameters": [{ "$ref": "#/components/parameters/ChatID" }],
+      "post": {
+        "tags": ["Диалоги"],
+        "summary": "Отправить сообщение модели",
+        "description": "Модель получает последние три пары вопрос–ответ и новое сообщение. Go сохраняет пару после успешной генерации.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/NewMessage" } }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Вопрос и ответ сохранены",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Turn" } }
+            }
+          },
+          "400": { "$ref": "#/components/responses/InvalidRequest" },
+          "404": { "$ref": "#/components/responses/ChatNotFound" },
+          "413": {
+            "description": "Тело запроса превышает 8 КиБ",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "500": { "$ref": "#/components/responses/DatabaseError" },
+          "502": {
+            "description": "Ollama не смогла вернуть ответ",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "503": {
+            "description": "Модель занята другим запросом",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "504": {
+            "description": "Истекло время ожидания ответа Ollama",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "ChatID": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "ID существующего диалога",
+        "schema": { "type": "integer", "format": "int64", "minimum": 1, "example": 1 }
+      }
+    },
+    "responses": {
+      "InvalidRequest": {
+        "description": "Некорректный ID или тело запроса",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "ChatNotFound": {
+        "description": "Диалог не найден",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "DatabaseError": {
+        "description": "Ошибка базы данных",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      }
+    },
+    "schemas": {
+      "Chat": {
+        "type": "object",
+        "required": ["id", "created_at"],
+        "properties": {
+          "id": { "type": "integer", "format": "int64", "example": 1 },
+          "created_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "ChatHistory": {
+        "allOf": [
+          { "$ref": "#/components/schemas/Chat" },
+          {
+            "type": "object",
+            "required": ["turns"],
+            "properties": {
+              "turns": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/Turn" }
+              }
+            }
+          }
+        ]
+      },
+      "NewMessage": {
+        "type": "object",
+        "required": ["message"],
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "example": "Привет! Ответь одним предложением."
+          }
+        }
+      },
+      "Turn": {
+        "type": "object",
+        "required": ["id", "prompt", "reply", "created_at"],
+        "properties": {
+          "id": { "type": "integer", "format": "int64", "example": 1 },
+          "prompt": { "type": "string", "example": "Привет!" },
+          "reply": { "type": "string", "example": "Привет! Чем могу помочь?" },
+          "created_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": { "type": "string", "example": "chat not found" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+services:
+  app:
+    environment:
+      OLLAMA_TIMEOUT: ${OLLAMA_TIMEOUT:-180s}
+  ollama:
+    image: ollama/ollama:latest
+    gpus: all
